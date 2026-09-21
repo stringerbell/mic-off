@@ -9,11 +9,16 @@ type Fake struct {
 	// Err, when set, is returned by every call.
 	Err   error
 	Calls []bool
+	// OnRead, when set, runs inside every Muted call (to simulate a slow device).
+	OnRead func()
 }
 
 func (f *Fake) Muted() (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.OnRead != nil {
+		f.OnRead()
+	}
 	return f.muted, f.Err
 }
 

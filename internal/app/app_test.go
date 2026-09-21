@@ -2,7 +2,10 @@ package app
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"micoff/internal/config"
 	"micoff/internal/hotkey"
@@ -353,5 +356,58 @@ func TestStopReleasesHotkey(t *testing.T) {
 	h.c.Stop()
 	if len(h.hk.Active) != 0 {
 		t.Fatalf("still active: %v", h.hk.Active)
+	}
+}
+
+// logHarness is a Controller whose log lines and clock the test controls.
+func logHarness() (*Controller, *mic.Fake, *[]string, *time.Time) {
+	m := &mic.Fake{}
+	var logs []string
+	now := time.Date(2026, 9, 21, 3, 0, 0, 0, time.UTC)
+	c := New(Deps{
+		Mic:     m,
+		Hotkeys: hotkey.NewFake(),
+		Config:  config.Default(),
+		Logf:    func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) },
+		Now:     func() time.Time { return now },
+	})
+	return c, m, &logs, &now
+}
+
+// Refresh runs every second. With the log now kept across restarts, a mic
+// that is gone all night must not bury the rest of the log.
+func TestRefreshLogsAReadFailureOnceAndItsRecovery(t *testing.T) {
+	c, m, logs, _ := logHarness()
+	m.Err = errors.New("no default input device")
+	for i := 0; i < 100; i++ {
+		c.Refresh()
+	}
+	if len(*logs) != 1 || !strings.Contains((*logs)[0], "no default input device") {
+		t.Fatalf("logs %v", *logs)
+	}
+	m.Err = errors.New("a different failure")
+	c.Refresh()
+	c.Refresh()
+	if len(*logs) != 2 {
+		t.Fatalf("a new kind of failure should be logged once: %v", *logs)
+	}
+	m.Err = nil
+	c.Refresh()
+	c.Refresh()
+	if len(*logs) != 3 || !strings.Contains((*logs)[2], "works again") {
+		t.Fatalf("logs %v", *logs)
+	}
+}
+
+func TestRefreshLogsASlowDeviceRead(t *testing.T) {
+	c, m, logs, now := logHarness()
+	c.Refresh()
+	if len(*logs) != 0 {
+		t.Fatalf("fast read logged: %v", *logs)
+	}
+	m.OnRead = func() { *now = now.Add(7 * time.Second) }
+	c.Refresh()
+	if len(*logs) != 1 || !strings.Contains((*logs)[0], "took 7s") {
+		t.Fatalf("logs %v", *logs)
 	}
 }

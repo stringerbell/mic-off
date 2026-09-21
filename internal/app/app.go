@@ -6,6 +6,7 @@ package app
 import (
 	"fmt"
 	"sync"
+	"time"
 
 	"micoff/internal/config"
 	"micoff/internal/hotkey"
@@ -26,6 +27,8 @@ type Deps struct {
 	Config    config.Config
 	Save      func(config.Config) error
 	Logf      func(format string, args ...any)
+	// Now is the clock used to time device calls; time.Now when nil.
+	Now func() time.Time
 	// OnState is called whenever the mute state changes (from the hotkey,
 	// the menu, or another program). Called without locks held.
 	OnState func(muted bool)
@@ -44,8 +47,13 @@ type Controller struct {
 	hotkeyErr  error // why spec is not registered (nil when it is, or while suspended)
 	suspended  bool  // hotkey deliberately released while the recorder dialog is open
 	muted      bool
-	known      bool // muted has been read from the device at least once
+	known      bool   // muted has been read from the device at least once
+	readErr    string // last failure reading the device ("" when the last read worked)
 }
+
+// slowRead is how long reading the device may take before it is worth a log
+// line. It normally takes well under a millisecond.
+const slowRead = 2 * time.Second
 
 func New(d Deps) *Controller {
 	if d.Logf == nil {
@@ -59,6 +67,9 @@ func New(d Deps) *Controller {
 	}
 	if d.Save == nil {
 		d.Save = func(config.Config) error { return nil }
+	}
+	if d.Now == nil {
+		d.Now = time.Now
 	}
 	return &Controller{d: d, cfg: d.Config}
 }
@@ -169,16 +180,35 @@ func (c *Controller) SetMuted(muted bool) (bool, error) {
 // Refresh re-reads the device and notifies the UI if the state changed. Call
 // it periodically so the icon stays truthful when another program (or the
 // OS) changes the mic.
+//
+// It runs every second for as long as the app does, so a failure is logged
+// when it starts and when it ends rather than on every call; otherwise a
+// night without an input device would push everything else out of the log.
 func (c *Controller) Refresh() {
+	start := c.d.Now()
 	muted, err := c.d.Mic.Muted()
+	if took := c.d.Now().Sub(start); took >= slowRead {
+		c.d.Logf("reading microphone state took %s", took.Round(time.Millisecond))
+	}
 	if err != nil {
-		c.d.Logf("reading microphone state: %v", err)
+		c.mu.Lock()
+		repeat := c.readErr == err.Error()
+		c.readErr = err.Error()
+		c.mu.Unlock()
+		if !repeat {
+			c.d.Logf("reading microphone state: %v", err)
+		}
 		return
 	}
 	c.mu.Lock()
+	recovered := c.readErr != ""
+	c.readErr = ""
 	changed := !c.known || muted != c.muted
 	c.muted, c.known = muted, true
 	c.mu.Unlock()
+	if recovered {
+		c.d.Logf("reading microphone state works again")
+	}
 	if changed {
 		c.d.OnState(muted)
 	}

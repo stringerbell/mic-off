@@ -20,9 +20,11 @@ import (
 	"micoff/internal/hotkey"
 	"micoff/internal/icon"
 	"micoff/internal/keys"
+	"micoff/internal/logfile"
 	"micoff/internal/mic"
 	"micoff/internal/recorder"
 	"micoff/internal/ui"
+	"micoff/internal/watchdog"
 )
 
 var version = "dev"
@@ -89,8 +91,9 @@ func runTray() {
 		ui.Alert("mic-off", "Cannot find a settings folder: "+err.Error())
 		os.Exit(1)
 	}
-	setupLogging(filepath.Join(filepath.Dir(cfgPath), "mic-off.log"))
-	log.Printf("mic-off %s starting on %s/%s", version, runtime.GOOS, runtime.GOARCH)
+	dataDir := filepath.Dir(cfgPath)
+	setupLogging(filepath.Join(dataDir, "mic-off.log"))
+	log.Printf("mic-off %s starting on %s/%s (pid %d)", version, runtime.GOOS, runtime.GOARCH, os.Getpid())
 
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
@@ -125,19 +128,40 @@ func runTray() {
 				ctrl.Refresh()
 			}
 		}()
+		go newWatchdog(dataDir).Run(nil)
 	}, func() {
 		ctrl.Stop()
 		log.Println("mic-off exiting")
 	})
 }
 
+// setupLogging appends to the log rather than starting it afresh: after a
+// hang the app gets killed and restarted, and the old lines are the evidence.
 func setupLogging(path string) {
-	os.MkdirAll(filepath.Dir(path), 0o755)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	f, err := logfile.Open(path, logfile.MaxBytes)
 	if err != nil {
 		return
 	}
 	log.SetOutput(io.MultiWriter(os.Stderr, f))
+}
+
+// newWatchdog reports a stuck UI thread or a pegged CPU into dir, next to
+// the log, while it is happening.
+func newWatchdog(dir string) *watchdog.Watchdog {
+	return watchdog.New(watchdog.Defaults, watchdog.Deps{
+		Ping:    watchdog.MainThreadPing(),
+		CPUTime: watchdog.ProcessCPUTime,
+		Logf:    log.Printf,
+		Report: func(reason string) {
+			files, err := watchdog.WriteReport(dir, reason, time.Now(), watchdog.NativeSampler())
+			if err != nil {
+				log.Printf("watchdog: writing report: %v", err)
+			}
+			for _, f := range files {
+				log.Printf("watchdog: wrote %s", f)
+			}
+		},
+	})
 }
 
 // tray is the menu bar / notification area UI.

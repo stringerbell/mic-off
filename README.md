@@ -48,6 +48,16 @@ system refuses to register is reported without changing anything.
 - **Show settings file**: opens the folder holding `config.json` and
   `mic-off.log`, handy if something goes wrong.
 
+### If mic-off misbehaves
+
+`mic-off.log` is kept across restarts (up to 1 MB, plus one older
+`mic-off.log.1`), so it is still there after you force-quit the app. mic-off
+also watches itself: if its menu stops responding or it keeps a CPU core busy
+for 30 seconds, it writes `mic-off-hang-<date>-<time>.txt` (what every part
+of the program was doing) into the same folder, and on macOS a
+`…-native.txt` sample as well. Attach those files and the log to a bug
+report. The log also notes when the computer slept.
+
 ## How it mutes
 
 - **macOS:** uses the input device's own mute switch through CoreAudio (the
