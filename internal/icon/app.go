@@ -11,7 +11,10 @@ import (
 // App renders the application icon (Finder / Dock / Explorer) at the given
 // pixel size: a dark rounded square, a white microphone and a red slash.
 // Geometry is defined on a 1024-unit canvas and supersampled.
-func App(size int) *image.NRGBA {
+func App(size int) *image.NRGBA { return supersample(size, shadeApp) }
+
+// supersample renders shade, defined on a 1024-unit canvas, at size pixels.
+func supersample(size int, shade func(x, y float64) color.NRGBA) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
 	ss := 4
 	if size < 128 {
@@ -26,7 +29,7 @@ func App(size int) *image.NRGBA {
 				for sx := 0; sx < ss; sx++ {
 					x := (float64(px) + (float64(sx)+0.5)/float64(ss)) * scale
 					y := (float64(py) + (float64(sy)+0.5)/float64(ss)) * scale
-					c := shadeApp(x, y)
+					c := shade(x, y)
 					if c.A == 0 {
 						continue
 					}
@@ -67,7 +70,17 @@ func shadeApp(x, y float64) color.NRGBA {
 	t := clamp((y-(cy-half))/(2*half), 0, 1)
 	bg := lerp(appBGTop, appBGBottom, t)
 
-	slash := segDist(x, y, 292, 292, 732, 732)
+	return shadeMic(x, y, bg, true)
+}
+
+// shadeMic paints the white microphone, and the red slash through it when
+// slashed, over bg. Coordinates are on the 1024-unit canvas, mic centred.
+func shadeMic(x, y float64, bg color.NRGBA, slashed bool) color.NRGBA {
+	const cx = 512.0
+	slash := 1e9
+	if slashed {
+		slash = segDist(x, y, 292, 292, 732, 732)
+	}
 	if slash <= 36 {
 		return appSlash
 	}
@@ -86,6 +99,31 @@ func shadeApp(x, y float64) color.NRGBA {
 	}
 	return bg
 }
+
+// Badge renders the square on-screen badge flashed when the microphone
+// changes state: a translucent dark rounded square with the microphone in
+// its upper part, slashed in red when muted. The band below BadgeLabelTop
+// is left empty for the caller's caption.
+func Badge(size int, muted bool) *image.NRGBA {
+	return supersample(size, func(x, y float64) color.NRGBA {
+		const half, radius = 512.0, 150.0
+		// Rounded square filling the canvas.
+		dx := math.Max(math.Abs(x-half)-(half-radius), 0)
+		dy := math.Max(math.Abs(y-half)-(half-radius), 0)
+		if math.Hypot(dx, dy) > radius {
+			return color.NRGBA{}
+		}
+		// The mic at 3/4 scale, moved up to leave room for the caption.
+		const k, top = 0.75, 420.0
+		return shadeMic((x-half)/k+half, (y-top)/k+half, badgeBG, muted)
+	})
+}
+
+// BadgeLabelTop is where the caption band of a Badge starts, as a fraction
+// of its height.
+const BadgeLabelTop = 0.74
+
+var badgeBG = color.NRGBA{0x1c, 0x1e, 0x24, 0xd8}
 
 func lerp(a, b color.NRGBA, t float64) color.NRGBA {
 	f := func(x, y uint8) uint8 { return uint8(math.Round(float64(x) + (float64(y)-float64(x))*t)) }

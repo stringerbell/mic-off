@@ -20,7 +20,8 @@ One small file, nothing to install, no accounts, no permissions prompts.
    the App Store; it only happens once.
 4. A microphone icon appears in the menu bar. Press **Control + Option + M**
    to mute; press it again to unmute. The icon turns red with a slash while
-   muted.
+   muted. A large **Muted** / **Live** badge also flashes in the middle of
+   the screen for a second each time the microphone changes.
 
 ### Windows
 
@@ -45,6 +46,10 @@ system refuses to register is reported without changing anything.
 
 - **Mute / Unmute microphone**: same as the hotkey.
 - **Start at login**: launch mic-off automatically.
+- **Flash Muted / Live on screen**: the badge that appears mid-screen
+  whenever the microphone changes state (from the hotkey, the menu or
+  another program). It never takes focus and clicks pass through it. Untick
+  to turn it off.
 - **Show settings file**: opens the folder holding `config.json` and
   `mic-off.log`, handy if something goes wrong.
 

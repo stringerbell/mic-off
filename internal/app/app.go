@@ -293,6 +293,15 @@ func (c *Controller) SetStartAtLogin(on bool) error {
 	return c.d.Save(cfg)
 }
 
+// SetShowFlash turns the on-screen flash on or off and saves it.
+func (c *Controller) SetShowFlash(on bool) error {
+	c.mu.Lock()
+	c.cfg.ShowFlash = on
+	cfg := c.cfg
+	c.mu.Unlock()
+	return c.d.Save(cfg)
+}
+
 func stateWord(muted bool) string {
 	if muted {
 		return "muted"

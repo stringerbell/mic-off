@@ -57,3 +57,24 @@ func TestLoadEmptyHotkeyFallsBackToDefault(t *testing.T) {
 		t.Fatalf("got %+v", cfg)
 	}
 }
+
+// A settings file written before the on-screen flash existed has no
+// show_flash key; the flash must stay on for it rather than read as false.
+func TestLoadOlderFileKeepsFlashOnAndExplicitOffIsRespected(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(path, []byte(`{"hotkey": "ctrl+alt+m", "start_at_login": true}`), 0o644)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.ShowFlash || !cfg.StartAtLogin {
+		t.Fatalf("got %+v, want flash on and start at login kept", cfg)
+	}
+	cfg.ShowFlash = false
+	if err := Save(path, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := Load(path); got.ShowFlash {
+		t.Fatal("flash switched off must stay off after a reload")
+	}
+}

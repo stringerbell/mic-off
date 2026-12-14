@@ -350,6 +350,21 @@ func TestStartAtLoginPersistsAndCallsAutostart(t *testing.T) {
 	}
 }
 
+func TestShowFlashPersistsAlongsideOtherSettings(t *testing.T) {
+	h := newHarness(t, config.Config{Hotkey: "ctrl+alt+k", StartAtLogin: true, ShowFlash: true})
+	h.c.Start()
+	if err := h.c.SetShowFlash(false); err != nil {
+		t.Fatal(err)
+	}
+	want := config.Config{Hotkey: "ctrl+alt+k", StartAtLogin: true, ShowFlash: false}
+	if len(h.saved) != 1 || h.saved[0] != want {
+		t.Fatalf("saved %+v, want %+v", h.saved, want)
+	}
+	if h.c.Config().ShowFlash {
+		t.Fatal("Config() should report the flash off")
+	}
+}
+
 func TestStopReleasesHotkey(t *testing.T) {
 	h := newHarness(t, config.Default())
 	h.c.Start()

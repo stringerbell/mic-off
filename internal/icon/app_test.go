@@ -3,6 +3,7 @@ package icon
 import (
 	"bytes"
 	"encoding/binary"
+	"image"
 	"image/png"
 	"testing"
 )
@@ -76,5 +77,37 @@ func TestICOSetOffsetsAreConsistent(t *testing.T) {
 	}
 	if end != len(data) {
 		t.Fatalf("last entry ends at %d, file is %d", end, len(data))
+	}
+}
+
+func TestBadgeLeavesTheCaptionBandEmptyAndSlashesOnlyWhenMuted(t *testing.T) {
+	const size = 200
+	live, muted := Badge(size, false), Badge(size, true)
+	for _, p := range [][2]int{{0, 0}, {size - 1, 0}, {0, size - 1}, {size - 1, size - 1}} {
+		if c := live.NRGBAAt(p[0], p[1]); c.A != 0 {
+			t.Errorf("corner %v should be transparent, got %v", p, c)
+		}
+	}
+	// Below BadgeLabelTop there is only background, in both states.
+	for _, img := range []*image.NRGBA{live, muted} {
+		for y := int(size * BadgeLabelTop); y < size-size/12; y++ {
+			if c := img.NRGBAAt(size/2, y); c != badgeBG {
+				t.Fatalf("caption band pixel (%d,%d) = %v, want background %v", size/2, y, c, badgeBG)
+			}
+		}
+	}
+	reds := func(img *image.NRGBA) (n int) {
+		for i := 0; i < len(img.Pix); i += 4 {
+			if img.Pix[i] > 200 && img.Pix[i+1] < 100 {
+				n++
+			}
+		}
+		return n
+	}
+	if n := reds(live); n != 0 {
+		t.Errorf("live badge has %d red pixels", n)
+	}
+	if n := reds(muted); n < 200 {
+		t.Errorf("muted badge has only %d red pixels; expected a slash", n)
 	}
 }

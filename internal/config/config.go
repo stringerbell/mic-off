@@ -15,10 +15,12 @@ const DefaultHotkey = "ctrl+alt+m"
 type Config struct {
 	Hotkey       string `json:"hotkey"`
 	StartAtLogin bool   `json:"start_at_login"`
+	// ShowFlash flashes a large badge on screen when the mic changes state.
+	ShowFlash bool `json:"show_flash"`
 }
 
 func Default() Config {
-	return Config{Hotkey: DefaultHotkey}
+	return Config{Hotkey: DefaultHotkey, ShowFlash: true}
 }
 
 // Path returns the config file location, e.g.

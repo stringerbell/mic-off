@@ -17,6 +17,7 @@ import (
 	"micoff/internal/app"
 	"micoff/internal/autostart"
 	"micoff/internal/config"
+	"micoff/internal/flash"
 	"micoff/internal/hotkey"
 	"micoff/internal/icon"
 	"micoff/internal/keys"
@@ -115,7 +116,7 @@ func runTray() {
 		Config:    cfg,
 		Save:      func(c config.Config) error { return config.Save(cfgPath, c) },
 		Logf:      log.Printf,
-		OnState:   func(muted bool) { t.setState(muted) },
+		OnState:   func(muted bool) { t.stateChanged(muted) },
 		OnHotkey:  func(spec keys.Spec, err error) { t.setHotkey(spec, err) },
 	})
 
@@ -172,6 +173,7 @@ type tray struct {
 	toggle *systray.MenuItem
 	hotkey *systray.MenuItem
 	login  *systray.MenuItem
+	flash  flash.Gate
 }
 
 func newTray(ctrl *app.Controller, cfgPath string) *tray {
@@ -204,6 +206,15 @@ func newTray(ctrl *app.Controller, cfgPath string) *tray {
 		}
 		setChecked(t.login, on)
 	})
+	showFlash := systray.AddMenuItemCheckbox("Flash Muted / Live on screen", "Briefly show a large Muted / Live badge whenever the microphone changes", ctrl.Config().ShowFlash)
+	onClick(showFlash, func() {
+		on := !showFlash.Checked()
+		if err := ctrl.SetShowFlash(on); err != nil {
+			ui.Alert("mic-off", "Could not save the setting: "+err.Error())
+			return
+		}
+		setChecked(showFlash, on)
+	})
 	settings := systray.AddMenuItem("Show settings file", cfgPath)
 	onClick(settings, func() {
 		if _, err := os.Stat(cfgPath); err != nil {
@@ -232,6 +243,13 @@ func setChecked(item *systray.MenuItem, on bool) {
 	} else {
 		item.Uncheck()
 	}
+}
+
+// stateChanged is the controller reporting the microphone's state: at
+// launch, and then whenever it changes.
+func (t *tray) stateChanged(muted bool) {
+	t.setState(muted)
+	t.flash.State(muted, t.ctrl.Config().ShowFlash)
 }
 
 // setState updates the icon and the status/toggle rows.
